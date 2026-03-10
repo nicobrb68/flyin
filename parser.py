@@ -89,6 +89,11 @@ def parse_config(file_name: str) -> MapConfig:
                             f"Error: connection '{name2}' doesn't exist!"
                         )
 
+                    if any(k in link_caps for k
+                           in [(name1, name2), (name2, name1)]):
+                        raise ValueError(f"Error: duplicate connection "
+                                         f"'{name1}-{name2}'.")
+
                     if zone1 and zone2:
                         zone1.add_neighbor(zone2)
 
@@ -96,7 +101,13 @@ def parse_config(file_name: str) -> MapConfig:
                     for p in line_parts[2:]:
                         clean_p = p.strip("[]")
                         if "max_link_capacity=" in clean_p:
-                            capacity = int(clean_p.split("=")[1])
+                            try:
+                                capacity = int(clean_p.split("=")[1])
+                            except Exception:
+                                raise ValueError(f"Error: Malformed "
+                                                 "max_link_capacity "
+                                                 f"'{p}' in connection "
+                                                 f"'{name1}-{name2}'.")
 
                     link_caps[(name1, name2)] = capacity
                     link_caps[(name2, name1)] = capacity
@@ -141,11 +152,19 @@ def parse_zone_line(line: str) -> Zone:
     for part in parts[4:]:
         clean_part = part.replace("[", "").replace("]", "")
         if "=" in clean_part:
-            key, value = clean_part.split("=")
+            try:
+                key, value = clean_part.split("=")
+            except ValueError:
+                raise ValueError(f"Error: Malformed metadata '{part}'"
+                                 f" in hub '{name}'.")
             if key == "max_drones":
                 max_drones = int(value)
             elif key == "zone":
-                zone_type = ZoneTypes[value.upper()]
+                try:
+                    zone_type = ZoneTypes[value.upper()]
+                except KeyError:
+                    raise ValueError(f"Error: Invalid zone type '{value}'"
+                                     f" for hub '{name}'.")
             elif key == "color":
                 color = value
 
