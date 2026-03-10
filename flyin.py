@@ -1,5 +1,4 @@
-
-from typing import List, Optional, Dict, Tuple
+from typing import List, Optional, Dict, Tuple, Any
 from enum import Enum
 import sys
 import itertools
@@ -30,8 +29,15 @@ ANSI_BOLD = "\033[1m"
 ANSI_DARK_GRAY = "\033[90m"
 ANSI_BRIGHT_GREEN = "\033[92m"
 
-class Drone():
+
+class Drone:
+    """
+    Represents a single drone navigating through the network of zones.
+    """
     def __init__(self, id: int, start_zone: "Zone", path: list["Zone"]):
+        """
+        Initialize the drone with an ID, starting zone, and its planned path.
+        """
         self.id = id
         self.pos = start_zone
         self.path = path
@@ -39,15 +45,17 @@ class Drone():
         self.arrived = False
 
     def check_next(self) -> bool:
+        """
+        Verify if the drone is allowed to move to the next zone in its path.
+        """
         if not self.path:
             return False
-        if  not self.path[0].has_space():
+        if not self.path[0].has_space():
             return False
-        elif self.arrived == True:
+        elif self.arrived:
             return False
         else:
             return True
-
 
     def play_turn(self) -> None:
         """
@@ -69,7 +77,7 @@ class Drone():
                 if self.pos.is_end:
                     self.arrived = True
 
-                color_code: str = ANSI_COLORS.get(self.pos.color, "")
+                color_code: str = ANSI_COLORS.get(self.pos.color or "none", "")
                 print(
                     f"{ANSI_BOLD}D{self.id}{ANSI_RESET}{ANSI_DARK_GRAY}-"
                     f"{ANSI_RESET}{color_code}{self.pos.name}{ANSI_RESET}",
@@ -86,34 +94,50 @@ class Drone():
 
             if next_pos.ZoneTypes == ZoneTypes.RESTRICTED:
                 self.turn_wait = 1
-                print(f"{ANSI_BOLD}D{self.id}{ANSI_RESET}{ANSI_DARK_GRAY}-"
-                      f"{self.pos.name}-{next_pos.name}{ANSI_RESET}", end=" ")
+                print(
+                    f"{ANSI_BOLD}D{self.id}{ANSI_RESET}{ANSI_DARK_GRAY}-"
+                    f"{self.pos.name}-{next_pos.name}{ANSI_RESET}",
+                    end=" "
+                )
                 return
 
             if self in self.pos.drones:
                 self.pos.drones.remove(self)
-                    
+
             self.pos = self.path.pop(0)
             self.pos.drones.append(self)
 
             if self.pos.is_end:
                 self.arrived = True
 
-            color = ANSI_COLORS.get(self.pos.color, "")
-            print(f"{ANSI_BOLD}D{self.id}{ANSI_RESET}{ANSI_DARK_GRAY}-"
-                  f"{ANSI_RESET}{color}{self.pos.name}{ANSI_RESET}", end=" ")
+            color = ANSI_COLORS.get(self.pos.color or "none", "")
+            print(
+                f"{ANSI_BOLD}D{self.id}{ANSI_RESET}{ANSI_DARK_GRAY}-"
+                f"{ANSI_RESET}{color}{self.pos.name}{ANSI_RESET}",
+                end=" "
+            )
 
 
 class ZoneTypes(Enum):
+    """
+    Enumeration defining the specific rules and costs for each zone type.
+    """
     NORMAL = "normal"
     RESTRICTED = "restricted"
     PRIORITY = "priority"
     BLOCKED = "blocked"
 
-class Zone():
-    def __init__(self, name: str, coord: tuple[int,int],
+
+class Zone:
+    """
+    Represents a (hub/zone) in the map network.
+    """
+    def __init__(self, name: str, coord: tuple[int, int],
                  zone_type: ZoneTypes, max_drones: int = 1,
                  color: Optional[str] = None):
+        """
+        Initialize the zone's metadata, coordinates, and drone capacity.
+        """
         self.name = name
         self.coord = coord
         self.ZoneTypes = zone_type
@@ -126,15 +150,23 @@ class Zone():
         self.is_end: bool = False
 
     def get_cost(self) -> int:
-        cost = {ZoneTypes.NORMAL : 1,
-                ZoneTypes.RESTRICTED : 2,
-                ZoneTypes.PRIORITY : 1,
-                ZoneTypes.BLOCKED : 9999}
+        """
+        Return the physical turn cost based on the zone type.
+        """
+        cost = {
+            ZoneTypes.NORMAL: 1,
+            ZoneTypes.RESTRICTED: 2,
+            ZoneTypes.PRIORITY: 1,
+            ZoneTypes.BLOCKED: 9999
+        }
         if self.ZoneTypes in cost:
-            return (cost[self.ZoneTypes])
-        return (1)
+            return cost[self.ZoneTypes]
+        return 1
 
     def has_space(self) -> bool:
+        """
+        Check if the zone can currently accept an additional drone.
+        """
         if self.is_start or self.is_end:
             return True
         if len(self.drones) < self.max_drones:
@@ -144,172 +176,187 @@ class Zone():
             return False
 
     def add_neighbor(self, neighbor: "Zone") -> None:
+        """
+        Establish a bidirectional link to an adjacent zone.
+        """
         if neighbor not in self.neighbors:
             self.neighbors.append(neighbor)
             neighbor.neighbors.append(self)
 
 
 class Graph:
-    """Manages the network of zones and pathfinding logic."""
+    """
+    Manages the network of zones and pathfinding logic.
+    """
 
     def __init__(self, start: "Zone", end: "Zone", zones: List["Zone"],
-                 link_caps):
-            self.zones: Dict[str, "Zone"] = {z.name: z for z in zones}
-            self.start_area = start
-            self.end_area = end
-            self.link_capacities = link_caps
-            
-            # reservations[zone_name][turn] = number_of_drones
-            self.reservations: Dict[str, Dict[int, int]] = {}
-            
-            # reservations_links[(zone_A_name, zone_B_name, time)] = number_of_drones
-            self.reservations_links: Dict[Tuple[str, str, int], int] = {}
+                 link_caps: Dict[Tuple[str, str], int]):
+        """
+        Initialize the graph with all zones and network connection limits.
+        """
+        self.zones: Dict[str, "Zone"] = {z.name: z for z in zones}
+        self.start_area = start
+        self.end_area = end
+        self.link_capacities = link_caps
+
+        # reservations[zone_name][turn] = number_of_drones
+        self.reservations: Dict[str, Dict[int, int]] = {}
+
+        # reservations_links[(zone_A_name, zone_B_name, time)] = drones
+        self.reservations_links: Dict[Tuple[str, str, int], int] = {}
 
     def get_link_capacity(self, zone_a: "Zone", zone_b: "Zone") -> int:
         """
         Returns the maximum capacity of the link between two zones.
         Defaults to 999 (effectively infinite) if no limit is set.
         """
-        # We check both directions just in case (A->B or B->A)
         cap_ab = self.link_capacities.get((zone_a.name, zone_b.name), 999)
         cap_ba = self.link_capacities.get((zone_b.name, zone_a.name), 999)
         return min(cap_ab, cap_ba)
 
-
-    def find_path(self, start_zone: "Zone", start_time: int = 0) -> list["Zone"]:
+    def find_path(self, start_zone: "Zone",
+                  start_time: int = 0) -> list["Zone"]:
         """
-        Dijkstra Spatio-Temporel : Trouve le chemin le plus court en esquivant 
-        le trafic (capacités des zones ET des liens).
+        Spatio-temporal Dijkstra: Finds the shortest path in time,
+        then minimizes movements while dodging network traffic.
         """
-        # Le counter sert à départager deux chemins qui ont le même coût (temps)
-        # pour éviter que heapq ne compare directement les objets Zone
         counter = itertools.count()
-        
-        # File de priorité : (temps_actuel, id_unique, zone_actuelle, chemin_parcouru)
-        pq = []
-        heapq.heappush(pq, (start_time, next(counter), start_zone, [start_zone]))
-        
-        # Pour ne pas recalculer des états déjà visités (zone au même instant)
+        pq: List[Tuple[int, int, int, "Zone", List["Zone"]]] = []
+
+        heapq.heappush(
+            pq, (start_time, 0, next(counter), start_zone, [start_zone])
+        )
+
         visited = set()
 
         while pq:
-            curr_time, _, curr_zone, path = heapq.heappop(pq)
+            curr_time, moves, _, curr_zone, path = heapq.heappop(pq)
 
-            # --- CONDITION DE VICTOIRE ---
             if curr_zone.is_end:
                 return path
 
-            # --- ANTI-BOUCLE / OPTIMISATION ---
             state_key = (curr_zone.name, curr_time)
             if state_key in visited:
                 continue
             visited.add(state_key)
 
-            # Si le Dijkstra cherche depuis trop longtemps (impasse complète)
             if curr_time > 1000:
                 continue
 
-            # --- ACTION 1 : ATTENDRE SUR PLACE (GOD MODE) ---
             next_time = curr_time + 1
-            # On vérifie s'il y a de la place au tour d'après (sauf si c'est le start_hub)
-            usage_next = self.reservations.get(curr_zone.name, {}).get(next_time, 0)
-            if curr_zone.name == start_zone.name or usage_next < curr_zone.max_drones:
-                heapq.heappush(pq, (next_time, next(counter), curr_zone, path + [curr_zone]))
+            usage_next = self.reservations.get(
+                curr_zone.name, {}
+            ).get(next_time, 0)
 
-            # --- ACTION 2 : BOUGER VERS UN VOISIN ---
+            if curr_zone.name == start_zone.name or \
+               usage_next < curr_zone.max_drones:
+                heapq.heappush(
+                    pq, (next_time, moves, next(counter),
+                         curr_zone, path + [curr_zone])
+                )
+
             for neighbor in curr_zone.neighbors:
-                # 1. Zone bloquée par définition
                 if getattr(neighbor, "ZoneTypes", None) == ZoneTypes.BLOCKED:
                     continue
 
                 move_cost = neighbor.get_cost()
-                
-                # 2. Vérification de la capacité du LIEN sur toute la durée du transit
+
                 can_pass_link = True
                 link_capacity = self.get_link_capacity(curr_zone, neighbor)
-                
+
                 for t_offset in range(move_cost):
                     t_check = curr_time + t_offset
-                    # On check l'utilisation du lien (ZoneA -> ZoneB à l'instant t_check)
-                    link_usage = self.reservations_links.get((curr_zone.name, neighbor.name, t_check), 0)
-                    
+                    link_usage = self.reservations_links.get(
+                        (curr_zone.name, neighbor.name, t_check), 0
+                    )
+
                     if link_usage >= link_capacity:
                         can_pass_link = False
                         break
-                
-                if not can_pass_link:
-                    continue # Le lien est saturé, on ignore ce voisin pour ce tour
 
-                # 3. Vérification de la capacité de la ZONE d'arrivée
+                if not can_pass_link:
+                    continue
+
                 arrival_time = curr_time + move_cost
-                arrival_usage = self.reservations.get(neighbor.name, {}).get(arrival_time, 0)
+                arrival_usage = self.reservations.get(
+                    neighbor.name, {}
+                ).get(arrival_time, 0)
 
                 if neighbor.is_end or arrival_usage < neighbor.max_drones:
-                    heapq.heappush(pq, (arrival_time, next(counter), neighbor, path + [neighbor]))
+                    heapq.heappush(
+                        pq, (arrival_time, moves + 1, next(counter),
+                             neighbor, path + [neighbor])
+                    )
 
-        # Si on sort du while, aucun chemin n'a été trouvé
         return []
 
 
-class Simulation():
+class Simulation:
     """
     Main simulation engine that handles drone initialization and turn logic.
     """
-
-    def __init__(self, config: "MapConfig", graph : Graph):
-        self.drones_list = []
+    def __init__(self, config: Any, graph: Graph):
+        """
+        Initialize the simulation by calculating God Mode paths
+        and assigning them to each drone before the run begins.
+        """
+        self.drones_list: List[Drone] = []
         self.graph = graph
         self.config = config
-        i = 1
+
         for i in range(1, self.config.nb_drones + 1):
-                start = self.config.start
-                
-                # 1. Calculate the path for this drone starting from turn 0
-                path = self.graph.find_path(start_zone=start, start_time=0)
-                
-                if not path:
-                    print(f"Error: No path found for Drone {i}")
-                    sys.exit(1)
-                    
-                # 2. Create the drone and physically place it in the start zone
-                new_drone = Drone(id=i, start_zone=start, path=path.copy())
-                self.config.start.drones.append(new_drone)
-                self.drones_list.append(new_drone)
-                
-                # 3. REGISTER THE PATH IN THE RESERVATIONS FOR THE NEXT DRONES
-                t = 0
-                for step_index in range(len(path) - 1):
-                    current_z = path[step_index]
-                    next_z = path[step_index + 1]
-                    
-                    # CASE A: The drone waits in place (God Mode)
-                    if current_z.name == next_z.name:
-                        t += 1
-                        if current_z.name not in self.graph.reservations:
-                            self.graph.reservations[current_z.name] = {}
-                        self.graph.reservations[current_z.name][t] = self.graph.reservations[current_z.name].get(t, 0) + 1
-                        continue
-                        
-                    # CASE B: The drone moves to a neighbor
-                    cost = next_z.get_cost()
-                    
-                    # B.1: Reserve the LINK for the entire duration of the transit
-                    for offset in range(cost):
-                        link_key = (current_z.name, next_z.name, t + offset)
-                        self.graph.reservations_links[link_key] = self.graph.reservations_links.get(link_key, 0) + 1
-                        
-                    t += cost
-                    
-                    # B.2: Reserve the arrival ZONE at time t
-                    if next_z.name not in self.graph.reservations:
-                        self.graph.reservations[next_z.name] = {}
-                    self.graph.reservations[next_z.name][t] = self.graph.reservations[next_z.name].get(t, 0) + 1
-                    
-                # 4. Remove the first zone from the path (since the drone is already there)
-                new_drone.path.pop(0)
-    def run(self):
+            start = self.config.start
+
+            # 1. Calculate the path for this drone starting from turn 0
+            path = self.graph.find_path(start_zone=start, start_time=0)
+
+            if not path:
+                print(f"Error: No path found for Drone {i}")
+                sys.exit(1)
+
+            # 2. Create the drone and physically place it in the start zone
+            new_drone = Drone(id=i, start_zone=start, path=path.copy())
+            self.config.start.drones.append(new_drone)
+            self.drones_list.append(new_drone)
+
+            # 3. REGISTER THE PATH IN THE RESERVATIONS FOR THE NEXT DRONES
+            t = 0
+            for step_index in range(len(path) - 1):
+                current_z = path[step_index]
+                next_z = path[step_index + 1]
+
+                # CASE A: The drone waits in place
+                if current_z.name == next_z.name:
+                    t += 1
+                    if current_z.name not in self.graph.reservations:
+                        self.graph.reservations[current_z.name] = {}
+                    self.graph.reservations[current_z.name][t] = \
+                        self.graph.reservations[current_z.name].get(t, 0) + 1
+                    continue
+
+                # CASE B: The drone moves to a neighbor
+                cost = next_z.get_cost()
+
+                # Reserve the LINK for the entire duration of the transit
+                for offset in range(cost):
+                    link_key = (current_z.name, next_z.name, t + offset)
+                    self.graph.reservations_links[link_key] = \
+                        self.graph.reservations_links.get(link_key, 0) + 1
+
+                t += cost
+
+                # Reserve the arrival ZONE
+                if next_z.name not in self.graph.reservations:
+                    self.graph.reservations[next_z.name] = {}
+                self.graph.reservations[next_z.name][t] = \
+                    self.graph.reservations[next_z.name].get(t, 0) + 1
+
+            # Remove the first zone from the path
+            new_drone.path.pop(0)
+
+    def run(self) -> None:
         """
-        Main simulation loop. 
+        Main simulation loop.
         Runs until all drones have reached the end_hub.
         """
         turn = 1
@@ -318,5 +365,7 @@ class Simulation():
                 drone.play_turn()
             print()
             turn += 1
-        print(f"{ANSI_BRIGHT_GREEN}{ANSI_BOLD}Total turn to end the simulation:"
-              f"{turn} turns{ANSI_RESET}")
+        print(
+            f"{ANSI_BRIGHT_GREEN}{ANSI_BOLD}Total turn to end the simulation:"
+            f" {turn} turns{ANSI_RESET}"
+        )
