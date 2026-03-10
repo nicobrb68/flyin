@@ -12,6 +12,7 @@ class MapConfig:
     end: Zone 
     zones: list[Zone]
     nb_drones: int
+    link_caps: Dict[Tuple[str, str], int]
 
 
 def parse_config(file_name: str) -> MapConfig:
@@ -28,6 +29,7 @@ def parse_config(file_name: str) -> MapConfig:
     start_zone = None
     end_zone = None
     total_drones = None
+    link_caps = {}
 
     try:
         with open(file_name, 'r') as config:
@@ -77,6 +79,15 @@ def parse_config(file_name: str) -> MapConfig:
                     if zone1 and zone2:
                         zone1.add_neighbor(zone2)
 
+                    capacity = 999
+                    for p in line[2:]:
+                        clean_p = p.strip("[]")
+                        if "max_link_capacity=" in clean_p:
+                            capacity = int(clean_p.split("=")[1])
+                    
+                    link_caps[(name1, name2)] = capacity
+                    link_caps[(name2, name1)] = capacity
+
         if not start_zone:
             raise ValueError("Error: There is no 'start_hub' defined!")
         if not end_zone:
@@ -88,7 +99,8 @@ def parse_config(file_name: str) -> MapConfig:
         sys.exit(1)
 
     final_config = MapConfig(start=start_zone, end=end_zone,
-                             zones=all_zones, nb_drones=total_drones)
+                             zones=all_zones, nb_drones=total_drones,
+                             link_caps=link_caps)
     return final_config
 
 def parse_zone_line(line: str) -> Zone:
@@ -121,7 +133,7 @@ def main():
 
     # try:
     map_config = parse_config(sys.argv[1])
-    graph = Graph(map_config.start, map_config.end,  map_config.zones)
+    graph = Graph(map_config.start, map_config.end,  map_config.zones, map_config.link_caps)
         # test = graph.find_path()
     #     if not test:
     #         raise ValueError("Error: no path possible from start to end")
