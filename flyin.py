@@ -216,6 +216,10 @@ class Graph:
 
     def find_path(self, start_zone: "Zone",
                   start_time: int = 0) -> list["Zone"]:
+        """
+        Spatio-temporal Dijkstra: Finds the shortest path in time,
+        then minimizes movements while dodging network traffic.
+        """
 
         # To choose betwenn to equivalent solution
         counter = itertools.count()
