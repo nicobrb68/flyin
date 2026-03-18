@@ -1,7 +1,0 @@
-
-/__pycache__
-/maps
-__pycache__/
-*.pyc
-.mypy_cache/
-.gitignore
