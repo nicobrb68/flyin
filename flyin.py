@@ -216,78 +216,104 @@ class Graph:
 
     def find_path(self, start_zone: "Zone",
                   start_time: int = 0) -> list["Zone"]:
-        """
-        Spatio-temporal Dijkstra: Finds the shortest path in time,
-        then minimizes movements while dodging network traffic.
-        """
+
+        # To choose betwenn to equivalent solution
         counter = itertools.count()
+        # self sorted list using heapq (better than min())
         pq: List[Tuple[int, int, int, "Zone", List["Zone"]]] = []
-
-        heapq.heappush(
-            pq, (start_time, 0, next(counter), start_zone, [start_zone])
-        )
-
+        # (actual_time, nb_movement,counter_id, actual_zone, list zone covered)
+        heapq.heappush(pq, (start_time, 0, next(counter),
+                            start_zone, [start_zone]))
         visited = set()
 
+        # while we didnt explored all possible path
         while pq:
+            # we take the shortest path available and unpack the values
             curr_time, moves, _, curr_zone, path = heapq.heappop(pq)
-
+            # victory condition , the heapq give the shortest path everytime
             if curr_zone.is_end:
                 return path
 
+            # to get the position at the current turn
             state_key = (curr_zone.name, curr_time)
+            # we already checked this scenario
             if state_key in visited:
                 continue
+
             visited.add(state_key)
 
+            # safety if impossible map or blocked path
             if curr_time > 1000:
                 continue
 
+            # ------ Action: waiting ------
+            # Waiting turn we increase time by 1
             next_time = curr_time + 1
-            usage_next = self.reservations.get(
-                curr_zone.name, {}
-            ).get(next_time, 0)
 
-            if curr_zone.name == start_zone.name or \
-               usage_next < curr_zone.max_drones:
+            # how many drone will be at this zone next turn
+            usage_next = self.reservations.get(curr_zone.name,
+                                               {}).get(next_time, 0)
+            # can i stay here?
+            # yes, if on the starting zone (the start has infinite capacity).
+            # yes, if there is still space on my current tile on the next turn.
+            if (curr_zone.name == start_zone.name or
+                    usage_next < curr_zone.max_drones):
+                # it's ok we can add it to the list of possibilities
                 heapq.heappush(
-                    pq, (next_time, moves, next(counter),
-                         curr_zone, path + [curr_zone])
+                    pq,
+                    (
+                        next_time,  # increased by 1
+                        moves,  # same move as we stayed at the same place
+                        next(counter),
+                        curr_zone,  # at the same place
+                        path + [curr_zone]  # we add it to our path
+                    )
                 )
 
+            # ------- Action: Go to neighbor -------
             for neighbor in curr_zone.neighbors:
+                # it is blocked ?
                 if getattr(neighbor, "ZoneTypes", None) == ZoneTypes.BLOCKED:
                     continue
 
+                # how long is the connection
                 move_cost = neighbor.get_cost()
 
+                # turn when i will finish the connection
+                arrival_time = curr_time + move_cost
+
+                # need to check if the drone have cleareance/
+                # for all the turn that the connection will take
                 can_pass_link = True
                 link_capacity = self.get_link_capacity(curr_zone, neighbor)
-
                 for t_offset in range(move_cost):
                     t_check = curr_time + t_offset
+                    # do there is drone at the same moment
                     link_usage = self.reservations_links.get(
                         (curr_zone.name, neighbor.name, t_check), 0
                     )
-
                     if link_usage >= link_capacity:
                         can_pass_link = False
-                        break
-
+                        break  # to much drone on connetion
                 if not can_pass_link:
                     continue
 
-                arrival_time = curr_time + move_cost
+        # ok for connection but is the hub big enough for us when we arrive
                 arrival_usage = self.reservations.get(
-                    neighbor.name, {}
-                ).get(arrival_time, 0)
-
+                    neighbor.name, {}).get(arrival_time, 0)
+                # it's ok if its the end_zone or if still space
+                # then add it to the list of possible path
                 if neighbor.is_end or arrival_usage < neighbor.max_drones:
                     heapq.heappush(
-                        pq, (arrival_time, moves + 1, next(counter),
-                             neighbor, path + [neighbor])
-                    )
-
+                        pq,
+                        (
+                            arrival_time,
+                            moves + 1,
+                            next(counter),
+                            neighbor,
+                            path + [neighbor]
+                            )
+                        )
         return []
 
 

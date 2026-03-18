@@ -1,7 +1,7 @@
-# Variables
+
 PYTHON = python3
 MAIN = parser.py
-MAP = maps/medium/02_circular_loop.txt 
+MAP = maps/medium/01_dead_end_trap.txt
 
 .PHONY: install run debug clean lint lint-strict
 
