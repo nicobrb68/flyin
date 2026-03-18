@@ -73,6 +73,9 @@ def parse_config(file_name: str) -> MapConfig:
                 elif line_str.startswith("connection:"):
                     line_parts = line_str.split()
                     name = line_parts[1].split("-")
+                    if len(name) != 2:
+                        raise ValueError(f"Error: Invalid connection format"
+                                         f" '{line_parts[1]}'")
                     name1 = name[0]
                     name2 = name[1]
                     zone1 = None
