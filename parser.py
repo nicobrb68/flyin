@@ -50,9 +50,13 @@ def parse_config(file_name: str) -> MapConfig:
                     zone = parse_zone_line(line_str)
 
                     if line_str.startswith("start_hub:"):
+                        if start_zone:
+                            raise ValueError("Multiple start hubs!")
                         start_zone = zone
                         zone.is_start = True
                     elif line_str.startswith("end_hub:"):
+                        if end_zone:
+                            raise ValueError("Multiple end hubs!")
                         end_zone = zone
                         zone.is_end = True
 
@@ -97,7 +101,7 @@ def parse_config(file_name: str) -> MapConfig:
                     if zone1 and zone2:
                         zone1.add_neighbor(zone2)
 
-                    capacity = 999
+                    capacity = 1
                     for p in line_parts[2:]:
                         clean_p = p.strip("[]")
                         if "max_link_capacity=" in clean_p:
@@ -148,6 +152,8 @@ def parse_zone_line(line: str) -> Zone:
     if command in ("start_hub:", "end_hub:", "hub:"):
         name = parts[1]
         coord = int(parts[2]), int(parts[3])
+    if "-" in name:
+        raise ValueError("Dashes forbidden in zone names")
 
     for part in parts[4:]:
         clean_part = part.replace("[", "").replace("]", "")

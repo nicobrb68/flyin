@@ -224,16 +224,16 @@ class Graph:
         # To choose betwenn to equivalent solution
         counter = itertools.count()
         # self sorted list using heapq (better than min())
-        pq: List[Tuple[int, int, int, "Zone", List["Zone"]]] = []
+        pq: List[Tuple[int, int, int, int, "Zone", List["Zone"]]] = []
         # (actual_time, nb_movement,counter_id, actual_zone, list zone covered)
-        heapq.heappush(pq, (start_time, 0, next(counter),
+        heapq.heappush(pq, (start_time, 0, 0, next(counter),
                             start_zone, [start_zone]))
         visited = set()
 
         # while we didnt explored all possible path
         while pq:
             # we take the shortest path available and unpack the values
-            curr_time, moves, _, curr_zone, path = heapq.heappop(pq)
+            curr_time, priority, moves, _, curr_zone, path = heapq.heappop(pq)
             # victory condition , the heapq give the shortest path everytime
             if curr_zone.is_end:
                 return path
@@ -267,6 +267,7 @@ class Graph:
                     pq,
                     (
                         next_time,  # increased by 1
+                        priority,
                         moves,  # same move as we stayed at the same place
                         next(counter),
                         curr_zone,  # at the same place
@@ -305,6 +306,10 @@ class Graph:
         # ok for connection but is the hub big enough for us when we arrive
                 arrival_usage = self.reservations.get(
                     neighbor.name, {}).get(arrival_time, 0)
+
+                new_priority = priority
+                if neighbor.ZoneTypes == ZoneTypes.PRIORITY:
+                    new_priority -= 1
                 # it's ok if its the end_zone or if still space
                 # then add it to the list of possible path
                 if neighbor.is_end or arrival_usage < neighbor.max_drones:
@@ -312,6 +317,7 @@ class Graph:
                         pq,
                         (
                             arrival_time,
+                            new_priority,
                             moves + 1,
                             next(counter),
                             neighbor,
